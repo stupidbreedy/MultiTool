@@ -4,22 +4,32 @@ MultiTool is a simple Python script that puts 5 useful file tools in one place.
 
 Downloads Cleaner - sorts a messy folder into Images, Videos, Docs, etc.
 Image Resizer - makes images smaller so they take up less space.
-Duplicate Finder - finds files that are copies of each other so you can delete the extras.
-Bulk Downloader - downloads a whole list of links at once.
+Duplicate Finder - finds duplicate files, asks if you want to delete the copies.
+Bulk Downloader - download the url you choose, https:// is auto-added.
 Big File Finder - searches files and folders and shows the biggest ones, you can filter by .zip or any type.
 
 ## How to use
 
     python file-toolbox.py
 
-Pick a number from the menu and follow the prompts.
+Pick a number from the menu. Pick a folder from the list, you do not need to type paths. Press Ctrl+P to exit anytime.
 
-Or use commands directly:
+Menu:
+
+    MultiTool
+    1. Downloads Cleaner
+    2. Image Resizer
+    3. Duplicate Finder
+    4. Bulk Downloader
+    5. Big File Finder
+
+## Commands
+
+You can also use commands directly:
 
     python file-toolbox.py clean ~/Downloads --dry-run
     python file-toolbox.py clean ~/Downloads
     python file-toolbox.py resize ./pics --max 1600 --quality 80
-    python file-toolbox.py dupes ./pics
     python file-toolbox.py dupes ./pics --delete
     python file-toolbox.py download urls.txt --out ./downloads
     python file-toolbox.py big-file-finder ./ --top 10
@@ -28,7 +38,9 @@ Or use commands directly:
 
 Big File Finder starts at 4.5GB by default. Change it with --min-size, for example --min-size 100MB.
 
-For Bulk Downloader, make a urls.txt file with one link per line.
+Bulk Downloader in the menu takes 1 url at a time. Type example.com/file.zip and it becomes https://example.com/file.zip. Use direct file links ending in .zip, .mp4, etc. Websites like chat pages save as .html.
+
+Duplicate Finder keeps the first file and asks delete the copies? [y/N]. Type Y to delete.
 
 ## What you need
 

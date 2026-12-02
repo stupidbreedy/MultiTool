@@ -12,7 +12,7 @@ Big File Finder - searches files and folders and shows the biggest ones, you can
 
     python file-toolbox.py
 
-Pick a number from the menu. Pick a folder from the list, you do not need to type paths. Press Ctrl+P to exit anytime.
+Pick a number from the menu. Pick a folder from the list, you do not need to type paths. Big File Finder has 0. All folders to search everything at once. Menu has colors. Press Ctrl+P to exit anytime (if you see ^P press Enter, or type q).
 
 Menu:
 
@@ -34,9 +34,9 @@ You can also use commands directly:
     python file-toolbox.py download urls.txt --out ./downloads
     python file-toolbox.py big-file-finder ./ --top 10
     python file-toolbox.py big-file-finder ./ --type zip --top 20
-    python file-toolbox.py big-file-finder ./ --type all --min-size 4.5GB
+    python file-toolbox.py big-file-finder ./ --type all --min-size 10GB
 
-Big File Finder starts at 4.5GB by default. Change it with --min-size, for example --min-size 100MB.
+Big File Finder starts at 10GB by default. Change it with --min-size, for example --min-size 100MB.
 
 Bulk Downloader in the menu takes 1 url at a time. Type example.com/file.zip and it becomes https://example.com/file.zip. Use direct file links ending in .zip, .mp4, etc. Websites like chat pages save as .html.
 

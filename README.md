@@ -17,11 +17,12 @@ Internet Speed Test - shows Mbps first, then MB/s.
 
     python file-toolbox.py
 
-Pick a number from the menu. Pick a folder from the list, you do not need to type paths. Big File Finder and Folder Size List have 0. All folders to search everything at once. Menu has colors. Press Ctrl+P to exit anytime (if you see ^P press Enter, or type q).
+Pick a number from the menu. Pick a folder from the list, you do not need to type paths. Big File Finder and Folder Size List have 0. All folders to search everything at once. Menu has colors. Press 0 to exit.
 
 Menu:
 
     MultiTool
+    0. Exit
     1. Downloads Cleaner
     2. Image Resizer
     3. Duplicate Finder

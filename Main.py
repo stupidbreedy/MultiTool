@@ -484,12 +484,25 @@ def cmd_wifi_passwords():
         print('wifi passwords only works on Windows.')
         return
     import subprocess
-    try:
-        raw = subprocess.run(['netsh', 'wlan', 'show', 'profiles'], capture_output=True, timeout=20)
-    except Exception as e:
-        print('failed: ' + str(e))
+    import locale
+    def run_netsh(args):
+        try:
+            r = subprocess.run(['netsh'] + args, capture_output=True, timeout=20)
+            out = r.stdout
+            for enc in ['utf-8', locale.getpreferredencoding(False), 'mbcs', 'cp850', 'cp437']:
+                try:
+                    t = out.decode(enc)
+                    if 'profile' in t.lower() or 'key' in t.lower() or 'wlan' in t.lower():
+                        return t
+                except Exception:
+                    pass
+            return out.decode('utf-8', errors='ignore')
+        except Exception:
+            return ''
+    text = run_netsh(['wlan', 'show', 'profiles'])
+    if not text or 'profile' not in text.lower():
+        print('could not read wifi profiles. run as admin and try again.')
         return
-    text = raw.stdout.decode('utf-8', errors='ignore')
     names = []
     for line in text.splitlines():
         low = line.lower()
@@ -503,20 +516,29 @@ def cmd_wifi_passwords():
         return
     print('saved wifi (' + str(len(names)) + '):')
     for nm in names:
+        detail = run_netsh(['wlan', 'show', 'profile', 'name=' + nm, 'key=clear'])
+        if not detail:
+            print('  ' + nm + ' : (run as admin to see it)')
+            continue
+        low2 = detail.lower()
+        if 'access denied' in low2 or 'run as administrator' in low2 or 'elevation' in low2:
+            print('  ' + nm + ' : (run as admin to see it)')
+            continue
         pwd = ''
-        try:
-            r2 = subprocess.run(['netsh', 'wlan', 'show', 'profile', 'name=' + nm, 'key=clear'], capture_output=True, timeout=20)
-            t2 = r2.stdout.decode('utf-8', errors='ignore')
-            for line in t2.splitlines():
-                if 'key content' in line.lower() and ':' in line:
-                    pwd = line.split(':', 1)[1].strip()
-                    break
-        except Exception:
-            pwd = ''
+        open_net = False
+        for line in detail.splitlines():
+            ll = line.lower()
+            if 'security key' in ll and 'absent' in ll:
+                open_net = True
+            if 'key content' in ll and ':' in line:
+                pwd = line.split(':', 1)[1].strip()
+                break
         if pwd:
             print('  ' + nm + ' : ' + pwd)
+        elif open_net:
+            print('  ' + nm + ' : (open network, no password)')
         else:
-            print('  ' + nm + ' : (no password saved)')
+            print('  ' + nm + ' : (run as admin to see it)')
 def cmd_speed_test():
     import time
     urls = ['https://speed.cloudflare.com/__down?bytes=10000000', 'https://speed.cloudflare.com/__down?bytes=25000000']
@@ -757,67 +779,68 @@ def all_roots():
                 roots.append(p)
     return roots
 def menu():
-    print(col('MultiTool', 36))
-    print(col('Pick one:', 33))
-    print('  ' + col('0', 32) + '. Exit')
-    print('  ' + col('1', 32) + '. Downloads Cleaner - organize a messy folder')
-    print('  ' + col('2', 32) + '. Image Resizer - shrink images')
-    print('  ' + col('3', 32) + '. Duplicate Finder - find duplicates')
-    print('  ' + col('4', 32) + '. Bulk Downloader - download the url you choose')
-    print('  ' + col('5', 32) + '. Big File Finder - safe big files, skips Windows')
-    print('  ' + col('6', 32) + '. Folder Size List - show folders sorted by size')
-    print('  ' + col('7', 32) + '. Temp Cleaner - delete temp junk')
-    print('  ' + col('8', 32) + '. Wifi Password Show - show saved wifi passwords')
-    print('  ' + col('9', 32) + '. YouTube Downloader - paste a link in a window')
-    print('  ' + col('10', 32) + '. Internet Speed Test - quick download test')
-    choice = ask(col('choice [0-10]: ', 33)).strip()
-    if choice == '0':
-        print('bye')
-        return
-    if choice == '1':
-        src = pick_folder()
-        dry = ask('dry run first? [Y/n]: ').strip().lower() != 'n'
-        cmd_clean(src, dry_run=dry)
-    elif choice == '2':
-        folder = pick_folder()
-        cmd_resize(folder)
-    elif choice == '3':
-        folder = pick_folder()
-        cmd_dupes(folder, True)
-    elif choice == '4':
-        s = ask('https://').strip()
-        if not s:
-            print('no url.')
+    while True:
+        print(col('MultiTool', 36))
+        print(col('Pick one:', 33))
+        print('  ' + col('0', 32) + '. Exit')
+        print('  ' + col('1', 32) + '. Downloads Cleaner - organize a messy folder')
+        print('  ' + col('2', 32) + '. Image Resizer - shrink images')
+        print('  ' + col('3', 32) + '. Duplicate Finder - find duplicates')
+        print('  ' + col('4', 32) + '. Bulk Downloader - download the url you choose')
+        print('  ' + col('5', 32) + '. Big File Finder - safe big files, skips Windows')
+        print('  ' + col('6', 32) + '. Folder Size List - show folders sorted by size')
+        print('  ' + col('7', 32) + '. Temp Cleaner - delete temp junk')
+        print('  ' + col('8', 32) + '. Wifi Password Show - show saved wifi passwords')
+        print('  ' + col('9', 32) + '. YouTube Downloader - paste a link in a window')
+        print('  ' + col('10', 32) + '. Internet Speed Test - quick download test')
+        choice = ask(col('choice [0-10]: ', 33)).strip()
+        if choice == '0':
+            print('bye')
             return
-        full = fix_url(s)
-        print('Where to save?')
-        out = pick_folder()
-        cmd_download_urls([full], out)
-    elif choice == '5':
-        folder = pick_folder(True)
-        ftype = ask('file type [.zip, .mp4, or all]: ').strip() or 'all'
-        msize = ask('min size [10GB]: ').strip() or '10GB'
-        if folder is None:
-            cmd_big_finder_many(all_roots(), file_type=ftype, min_size=msize)
+        if choice == '1':
+            src = pick_folder()
+            dry = ask('dry run first? [Y/n]: ').strip().lower() != 'n'
+            cmd_clean(src, dry_run=dry)
+        elif choice == '2':
+            folder = pick_folder()
+            cmd_resize(folder)
+        elif choice == '3':
+            folder = pick_folder()
+            cmd_dupes(folder, True)
+        elif choice == '4':
+            s = ask('https://').strip()
+            if not s:
+                print('no url.')
+                continue
+            full = fix_url(s)
+            print('Where to save?')
+            out = pick_folder()
+            cmd_download_urls([full], out)
+        elif choice == '5':
+            folder = pick_folder(True)
+            ftype = ask('file type [.zip, .mp4, or all]: ').strip() or 'all'
+            msize = ask('min size [10GB]: ').strip() or '10GB'
+            if folder is None:
+                cmd_big_finder_many(all_roots(), file_type=ftype, min_size=msize)
+            else:
+                cmd_big_finder(folder, file_type=ftype, min_size=msize)
+        elif choice == '6':
+            folder = pick_folder(True)
+            if folder is None:
+                for r in all_roots():
+                    cmd_folder_list(str(r))
+            else:
+                cmd_folder_list(folder)
+        elif choice == '7':
+            cmd_temp_cleaner()
+        elif choice == '8':
+            cmd_wifi_passwords()
+        elif choice == '9':
+            cmd_youtube_downloader()
+        elif choice == '10':
+            cmd_speed_test()
         else:
-            cmd_big_finder(folder, file_type=ftype, min_size=msize)
-    elif choice == '6':
-        folder = pick_folder(True)
-        if folder is None:
-            for r in all_roots():
-                cmd_folder_list(str(r))
-        else:
-            cmd_folder_list(folder)
-    elif choice == '7':
-        cmd_temp_cleaner()
-    elif choice == '8':
-        cmd_wifi_passwords()
-    elif choice == '9':
-        cmd_youtube_downloader()
-    elif choice == '10':
-        cmd_speed_test()
-    else:
-        print('invalid choice.')
+            print('invalid choice.')
 
 def main():
     try:

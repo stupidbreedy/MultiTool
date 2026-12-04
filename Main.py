@@ -277,6 +277,12 @@ def norm_ext(t):
     if t.startswith('.'):
         return t
     return '.' + t
+def is_system_path(p):
+    s = str(p).lower().replace('/', '\\')
+    for bad in ['\\windows', '\\program files', '\\programdata', 'system volume information', '$recycle.bin', '\\appdata\\local\\microsoft\\']:
+        if bad in s:
+            return True
+    return False
 
 def cmd_big_finder(folder, top=10, file_type=None, min_size='10GB'):
     folder_p = Path(folder).expanduser().resolve()
@@ -294,11 +300,25 @@ def cmd_big_finder(folder, top=10, file_type=None, min_size='10GB'):
         label = 'any type'
     files = []
     folder_sizes = {}
+    skipped = 0
     for root, dirs, names in os.walk(folder_p):
         root_p = Path(root)
+        if is_system_path(root_p):
+            dirs[:] = []
+            continue
+        keep = []
+        for d in dirs:
+            if is_system_path(root_p / d):
+                skipped += 1
+            else:
+                keep.append(d)
+        dirs[:] = keep
         for n in names:
             fp = root_p / n
             try:
+                if is_system_path(fp):
+                    skipped += 1
+                    continue
                 if ext and fp.suffix.lower() != ext:
                     continue
                 s = fp.stat().st_size
@@ -327,6 +347,7 @@ def cmd_big_finder(folder, top=10, file_type=None, min_size='10GB'):
             folder_sizes[parent] += folder_sizes[p]
     top_folders = sorted(folder_sizes.items(), key=lambda kv: kv[1], reverse=True)[:top]
     print('Big File Finder: ' + str(folder_p))
+    print('safe files only - Windows itself skipped')
     if min_size:
         print('filter: ' + label + ', min ' + str(min_size) + ' - ' + str(len(files)) + ' file(s), ' + fmt_size(total) + ' total')
     else:
@@ -354,6 +375,261 @@ def cmd_big_finder(folder, top=10, file_type=None, min_size='10GB'):
 
 def cmd_size(folder, top=10):
     return cmd_big_finder(folder, top)
+def cmd_folder_list(folder, top=20):
+    folder_p = Path(folder).expanduser().resolve()
+    if not folder_p.is_dir():
+        print('folder not found: ' + str(folder_p))
+        return
+    folder_sizes = {}
+    for root, dirs, names in os.walk(folder_p):
+        root_p = Path(root)
+        t = 0
+        for n in names:
+            try:
+                t += (root_p / n).stat().st_size
+            except OSError:
+                pass
+        folder_sizes[root_p] = t
+    ordered = sorted(folder_sizes.keys(), key=lambda p: len(p.parts), reverse=True)
+    for p in ordered:
+        parent = p.parent
+        if parent in folder_sizes and parent != p:
+            folder_sizes[parent] += folder_sizes[p]
+    ranked = sorted(folder_sizes.items(), key=lambda kv: kv[1], reverse=True)
+    print('Folder Size List: ' + str(folder_p))
+    shown = 0
+    for fp, s in ranked:
+        if s <= 0:
+            continue
+        try:
+            rel = fp.relative_to(folder_p)
+            if str(rel) == '.':
+                name = '.'
+            else:
+                name = str(rel)
+        except ValueError:
+            name = str(fp)
+        print('  ' + fmt_size(s).rjust(10) + '  ' + name + '/')
+        shown += 1
+        if shown >= top:
+            break
+    if shown == 0:
+        print('  (empty)')
+def temp_dirs():
+    out = []
+    for v in [os.getenv('TEMP'), os.getenv('TMP')]:
+        if v:
+            p = Path(v)
+            if p.exists():
+                out.append(p)
+    win_temp = Path('C:/Windows/Temp')
+    if win_temp.exists():
+        out.append(win_temp)
+    local_temp = Path.home() / 'AppData' / 'Local' / 'Temp'
+    if local_temp.exists():
+        dup = False
+        for r in out:
+            if str(r).lower() == str(local_temp).lower():
+                dup = True
+                break
+        if not dup:
+            out.append(local_temp)
+    return out
+def cmd_temp_cleaner(dry_run=None):
+    dirs = temp_dirs()
+    if not dirs:
+        print('no temp folders found.')
+        return
+    files = []
+    total = 0
+    for d in dirs:
+        for root, _, names in os.walk(d):
+            root_p = Path(root)
+            for n in names:
+                fp = root_p / n
+                try:
+                    s = fp.stat().st_size
+                    total += s
+                    files.append(fp)
+                except OSError:
+                    pass
+    print('Temp Cleaner found ' + str(len(files)) + ' file(s), ' + fmt_size(total))
+    if dry_run is None:
+        ans = ask('delete temp files? [y/N]: ').strip().lower()
+        go = ans == 'y'
+    else:
+        go = not dry_run
+    if not go:
+        print('cancelled.')
+        return
+    freed = 0
+    gone = 0
+    for fp in files:
+        try:
+            freed += fp.stat().st_size
+            fp.unlink()
+            gone += 1
+        except OSError:
+            pass
+    for d in dirs:
+        for root, subdirs, _ in os.walk(d, topdown=False):
+            for sub in subdirs:
+                try:
+                    Path(root, sub).rmdir()
+                except OSError:
+                    pass
+    print('deleted ' + str(gone) + ' file(s), freed ' + fmt_size(freed))
+def cmd_wifi_passwords():
+    if os.name != 'nt':
+        print('wifi passwords only works on Windows.')
+        return
+    import subprocess
+    try:
+        raw = subprocess.run(['netsh', 'wlan', 'show', 'profiles'], capture_output=True, timeout=20)
+    except Exception as e:
+        print('failed: ' + str(e))
+        return
+    text = raw.stdout.decode('utf-8', errors='ignore')
+    names = []
+    for line in text.splitlines():
+        low = line.lower()
+        if 'all user profile' in low and ':' in line:
+            parts = line.split(':', 1)
+            nm = parts[1].strip()
+            if nm:
+                names.append(nm)
+    if not names:
+        print('no saved wifi found.')
+        return
+    print('saved wifi (' + str(len(names)) + '):')
+    for nm in names:
+        pwd = ''
+        try:
+            r2 = subprocess.run(['netsh', 'wlan', 'show', 'profile', 'name=' + nm, 'key=clear'], capture_output=True, timeout=20)
+            t2 = r2.stdout.decode('utf-8', errors='ignore')
+            for line in t2.splitlines():
+                if 'key content' in line.lower() and ':' in line:
+                    pwd = line.split(':', 1)[1].strip()
+                    break
+        except Exception:
+            pwd = ''
+        if pwd:
+            print('  ' + nm + ' : ' + pwd)
+        else:
+            print('  ' + nm + ' : (no password saved)')
+def cmd_speed_test():
+    import time
+    urls = ['https://speed.cloudflare.com/__down?bytes=10000000', 'https://speed.cloudflare.com/__down?bytes=25000000']
+    print('Speed Test - downloading test files...')
+    best = 0
+    for url in urls:
+        want = int(url.rsplit('=', 1)[1])
+        t0 = time.time()
+        got = 0
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                while True:
+                    chunk = r.read(256 * 1024)
+                    if not chunk:
+                        break
+                    got += len(chunk)
+            dt = time.time() - t0
+            if dt <= 0:
+                dt = 1
+            mbps = got * 8 / dt / 1000000
+            mbs = got / dt / 1000000
+            if mbps > best:
+                best = mbps
+            print('  ' + fmt_size(got) + ' in ' + str(round(dt, 1)) + 's = ' + str(round(mbps, 1)) + ' Mbps (' + str(round(mbs, 1)) + ' MB/s)')
+        except Exception as e:
+            print('  failed: ' + str(e))
+    if best > 0:
+        print('best: ' + str(round(best, 1)) + ' Mbps (' + str(round(best / 8, 1)) + ' MB/s)')
+def cmd_youtube_downloader(url=None, out=None):
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+        has_gui = True
+    except Exception:
+        has_gui = False
+    if out is None:
+        try:
+            out = str(Path.home() / 'Downloads')
+        except Exception:
+            out = '.'
+    if not has_gui:
+        print('YouTube Downloader (no window available, using terminal)')
+        if url is None:
+            url = ask('paste youtube link: ').strip()
+        if not url:
+            print('no url.')
+            return
+        print('save to: ' + out)
+        download_youtube(url, out)
+        return
+    win = tk.Tk()
+    win.title('YouTube Downloader')
+    win.geometry('420x180')
+    box = {'url': url, 'out': out}
+    lab = tk.Label(win, text='Paste youtube link:')
+    lab.pack(pady=(12, 2))
+    ent = tk.Entry(win, width=52)
+    ent.pack()
+    if url:
+        ent.insert(0, url)
+    out_lab = tk.Label(win, text='Save to: ' + box['out'])
+    out_lab.pack(pady=(6, 2))
+    stat = tk.Label(win, text=' ')
+    stat.pack(pady=(4, 2))
+    def pick():
+        import threading
+        d = filedialog.askdirectory(initialdir=box['out'])
+        if d:
+            box['out'] = d
+            out_lab.config(text='Save to: ' + d)
+    def go():
+        import threading
+        link = ent.get().strip()
+        if not link:
+            stat.config(text='paste a link first')
+            return
+        stat.config(text='downloading...')
+        jr = threading.Thread(target=run_dl, args=(link,), daemon=True)
+        jr.start()
+    def run_dl(link):
+        try:
+            ok = download_youtube(link, box['out'])
+            if ok:
+                stat.config(text='done')
+            else:
+                stat.config(text='failed - need a real video link')
+        except Exception as e:
+            stat.config(text='failed: ' + str(e)[:80])
+    b1 = tk.Button(win, text='Choose folder', command=pick)
+    b1.pack()
+    b2 = tk.Button(win, text='Download', command=go)
+    b2.pack(pady=(4, 0))
+    win.mainloop()
+def download_youtube(url, out):
+    try:
+        import yt_dlp
+    except Exception:
+        print('need yt-dlp for youtube. run: pip install yt-dlp')
+        return False
+    try:
+        Path(out).mkdir(parents=True, exist_ok=True)
+    except Exception:
+        pass
+    opts = {'format': 'best', 'outtmpl': str(Path(out) / '%(title)s.%(ext)s'), 'quiet': True, 'no_warnings': True}
+    try:
+        with yt_dlp.YoutubeDL(opts) as y:
+            y.download([url])
+        print('saved -> ' + out)
+        return True
+    except Exception as e:
+        print('failed: ' + str(e)[:200])
+        return False
 def cmd_big_finder_many(folders, top=10, file_type=None, min_size='10GB'):
     ext = norm_ext(file_type)
     if min_size:
@@ -369,11 +645,23 @@ def cmd_big_finder_many(folders, top=10, file_type=None, min_size='10GB'):
         folder_p = Path(folder).expanduser().resolve()
         if not folder_p.is_dir():
             continue
+        if is_system_path(folder_p):
+            continue
         for root, dirs, names in os.walk(folder_p):
             root_p = Path(root)
+            if is_system_path(root_p):
+                dirs[:] = []
+                continue
+            keep = []
+            for d in dirs:
+                if not is_system_path(root_p / d):
+                    keep.append(d)
+            dirs[:] = keep
             for n in names:
                 fp = root_p / n
                 try:
+                    if is_system_path(fp):
+                        continue
                     if ext and fp.suffix.lower() != ext:
                         continue
                     s = fp.stat().st_size
@@ -387,6 +675,7 @@ def cmd_big_finder_many(folders, top=10, file_type=None, min_size='10GB'):
     for s, fp in files:
         total += s
     print('Big File Finder: all folders (' + str(len(folders)) + ' locations)')
+    print('safe files only - Windows itself skipped')
     if min_size:
         print('filter: ' + label + ', min ' + str(min_size) + ' - ' + str(len(files)) + ' file(s), ' + fmt_size(total) + ' total')
     else:
@@ -478,8 +767,13 @@ def menu():
     print('  ' + col('2', 32) + '. Image Resizer - shrink images')
     print('  ' + col('3', 32) + '. Duplicate Finder - find duplicates')
     print('  ' + col('4', 32) + '. Bulk Downloader - download the url you choose')
-    print('  ' + col('5', 32) + '. Big File Finder - search files + folders by .zip or any type')
-    choice = ask(col('choice [1-5]: ', 33)).strip()
+    print('  ' + col('5', 32) + '. Big File Finder - safe big files, skips Windows')
+    print('  ' + col('6', 32) + '. Folder Size List - show folders sorted by size')
+    print('  ' + col('7', 32) + '. Temp Cleaner - delete temp junk')
+    print('  ' + col('8', 32) + '. Wifi Password Show - show saved wifi passwords')
+    print('  ' + col('9', 32) + '. YouTube Downloader - paste a link in a window')
+    print('  ' + col('10', 32) + '. Internet Speed Test - quick download test')
+    choice = ask(col('choice [1-10]: ', 33)).strip()
     if choice == '1':
         src = pick_folder()
         dry = ask('dry run first? [Y/n]: ').strip().lower() != 'n'
@@ -507,6 +801,21 @@ def menu():
             cmd_big_finder_many(all_roots(), file_type=ftype, min_size=msize)
         else:
             cmd_big_finder(folder, file_type=ftype, min_size=msize)
+    elif choice == '6':
+        folder = pick_folder(True)
+        if folder is None:
+            for r in all_roots():
+                cmd_folder_list(str(r))
+        else:
+            cmd_folder_list(folder)
+    elif choice == '7':
+        cmd_temp_cleaner()
+    elif choice == '8':
+        cmd_wifi_passwords()
+    elif choice == '9':
+        cmd_youtube_downloader()
+    elif choice == '10':
+        cmd_speed_test()
     else:
         print('invalid choice.')
 
@@ -516,7 +825,7 @@ def main():
         if len(sys.argv) == 1:
             menu()
             return
-        p = argparse.ArgumentParser(description='file-toolbox: Downloads Cleaner, Image Resizer, Duplicate Finder, Bulk Downloader, Big File Finder')
+        p = argparse.ArgumentParser(description='file-toolbox: Downloads Cleaner, Image Resizer, Duplicate Finder, Bulk Downloader, Big File Finder, Folder Size List, Temp Cleaner, Wifi Password Show, YouTube Downloader, Speed Test')
         sub = p.add_subparsers(dest='cmd', required=True)
         a = sub.add_parser('clean', aliases=['downloads-cleaner'], help='Downloads Cleaner - organize folder by file type')
         a.add_argument('src', help='folder to clean, e.g. ~/Downloads')
@@ -538,6 +847,16 @@ def main():
         e.add_argument('--top', type=int, default=10)
         e.add_argument('--type', dest='file_type', default=None, help='filter: zip, .mp4, or all (default: all)')
         e.add_argument('--min-size', default='10GB', help='only show bigger than this, e.g. 10GB (default: 10GB)')
+        f = sub.add_parser('folder-size', aliases=['folder-size-list'], help='Folder Size List - show folders sorted by size')
+        f.add_argument('folder', nargs='?', default='.')
+        f.add_argument('--top', type=int, default=20)
+        g = sub.add_parser('temp-cleaner', aliases=['temp-clean'], help='Temp Cleaner - delete temp junk')
+        g.add_argument('--dry-run', action='store_true', help='only show what would be deleted')
+        h = sub.add_parser('wifi-passwords', aliases=['wifi-show'], help='Wifi Password Show - show saved wifi passwords')
+        i = sub.add_parser('youtube', aliases=['youtube-downloader'], help='YouTube Downloader - paste a link in a window')
+        i.add_argument('url', nargs='?', default=None)
+        i.add_argument('--out', default=None)
+        j = sub.add_parser('speed-test', aliases=['speedtest'], help='Internet Speed Test - quick download test')
         args = p.parse_args()
         if args.cmd == 'clean':
             cmd_clean(args.src, args.dest, args.dry_run)
@@ -549,6 +868,16 @@ def main():
             cmd_download(args.listfile, args.out)
         elif args.cmd in ('big-file-finder', 'size', 'find-big'):
             cmd_big_finder(args.folder, args.top, args.file_type, args.min_size)
+        elif args.cmd in ('folder-size', 'folder-size-list'):
+            cmd_folder_list(args.folder, args.top)
+        elif args.cmd in ('temp-cleaner', 'temp-clean'):
+            cmd_temp_cleaner(args.dry_run)
+        elif args.cmd in ('wifi-passwords', 'wifi-show'):
+            cmd_wifi_passwords()
+        elif args.cmd in ('youtube', 'youtube-downloader'):
+            cmd_youtube_downloader(args.url, args.out)
+        elif args.cmd in ('speed-test', 'speedtest'):
+            cmd_speed_test()
     except SystemExit:
         print('bye')
         return

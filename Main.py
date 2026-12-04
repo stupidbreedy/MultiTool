@@ -692,10 +692,6 @@ def ask(prompt):
         raise SystemExit
     except EOFError:
         raise SystemExit
-    if chr(16) in s:
-        raise SystemExit
-    if '^P' in s or '^p' in s:
-        raise SystemExit
     if s.strip().lower() in ('q', 'exit', 'quit'):
         raise SystemExit
     return s
@@ -762,7 +758,8 @@ def all_roots():
     return roots
 def menu():
     print(col('MultiTool', 36))
-    print(col('Pick one (Ctrl+P to exit):', 33))
+    print(col('Pick one:', 33))
+    print('  ' + col('0', 32) + '. Exit')
     print('  ' + col('1', 32) + '. Downloads Cleaner - organize a messy folder')
     print('  ' + col('2', 32) + '. Image Resizer - shrink images')
     print('  ' + col('3', 32) + '. Duplicate Finder - find duplicates')
@@ -773,7 +770,10 @@ def menu():
     print('  ' + col('8', 32) + '. Wifi Password Show - show saved wifi passwords')
     print('  ' + col('9', 32) + '. YouTube Downloader - paste a link in a window')
     print('  ' + col('10', 32) + '. Internet Speed Test - quick download test')
-    choice = ask(col('choice [1-10]: ', 33)).strip()
+    choice = ask(col('choice [0-10]: ', 33)).strip()
+    if choice == '0':
+        print('bye')
+        return
     if choice == '1':
         src = pick_folder()
         dry = ask('dry run first? [Y/n]: ').strip().lower() != 'n'

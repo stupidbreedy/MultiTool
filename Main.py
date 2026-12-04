@@ -301,6 +301,7 @@ def cmd_big_finder(folder, top=10, file_type=None, min_size='10GB'):
     files = []
     folder_sizes = {}
     skipped = 0
+    print('scanning ' + str(folder_p) + ' ...')
     for root, dirs, names in os.walk(folder_p):
         root_p = Path(root)
         if is_system_path(root_p):
@@ -354,7 +355,36 @@ def cmd_big_finder(folder, top=10, file_type=None, min_size='10GB'):
         print('filter: ' + label + ' - ' + str(len(files)) + ' file(s), ' + fmt_size(total) + ' total')
     print('top ' + str(min(top, len(files))) + ' biggest files:')
     if not files:
-        print('  (no files match)')
+        print('  (no files over ' + str(min_size) + ')')
+        print('  showing biggest found instead - try a smaller min size like 1GB:')
+        shown = []
+        for root, dirs, names in os.walk(folder_p):
+            root_p = Path(root)
+            if is_system_path(root_p):
+                dirs[:] = []
+                continue
+            keep2 = []
+            for d in dirs:
+                if not is_system_path(root_p / d):
+                    keep2.append(d)
+            dirs[:] = keep2
+            for n in names:
+                fp = root_p / n
+                try:
+                    if is_system_path(fp):
+                        continue
+                    if ext and fp.suffix.lower() != ext:
+                        continue
+                    shown.append((fp.stat().st_size, fp))
+                except OSError:
+                    pass
+        shown.sort(reverse=True)
+        for s, fp in shown[:top]:
+            try:
+                rel = fp.relative_to(folder_p)
+            except ValueError:
+                rel = fp
+            print('  ' + fmt_size(s).rjust(10) + '  ' + str(rel))
     for s, fp in files[:top]:
         try:
             rel = fp.relative_to(folder_p)
@@ -662,6 +692,7 @@ def cmd_big_finder_many(folders, top=10, file_type=None, min_size='10GB'):
         label = ext
     else:
         label = 'any type'
+    print('scanning all folders ...')
     files = []
     for folder in folders:
         folder_p = Path(folder).expanduser().resolve()
@@ -704,7 +735,7 @@ def cmd_big_finder_many(folders, top=10, file_type=None, min_size='10GB'):
         print('filter: ' + label + ' - ' + str(len(files)) + ' file(s), ' + fmt_size(total) + ' total')
     print('top ' + str(min(top, len(files))) + ' biggest files:')
     if not files:
-        print('  (no files match)')
+        print('  (no files over ' + str(min_size) + ' - try a smaller min size like 1GB)')
     for s, fp in files[:top]:
         print('  ' + fmt_size(s).rjust(10) + '  ' + str(fp))
 def ask(prompt):

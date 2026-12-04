@@ -15,9 +15,15 @@ Internet Speed Test - shows Mbps first, then MB/s.
 
 ## How to use
 
-    python file-toolbox.py
+    python Main.py
 
 Pick a number from the menu. Pick a folder from the list, you do not need to type paths. Big File Finder and Folder Size List have 0. All folders to search everything at once. Menu has colors. Press 0 to exit.
+
+If you dont wanna download it you can clone it:
+
+    git clone https://github.com/stupidbreedy/MultiTool.git
+    cd MultiTool
+    python Main.py
 
 Menu:
 
@@ -38,19 +44,19 @@ Menu:
 
 You can also use commands directly:
 
-    python file-toolbox.py clean ~/Downloads --dry-run
-    python file-toolbox.py clean ~/Downloads
-    python file-toolbox.py resize ./pics --max 1600 --quality 80
-    python file-toolbox.py dupes ./pics --delete
-    python file-toolbox.py download urls.txt --out ./downloads
-    python file-toolbox.py big-file-finder ./ --top 10
-    python file-toolbox.py big-file-finder ./ --type zip --top 20
-    python file-toolbox.py big-file-finder ./ --type all --min-size 10GB
-    python file-toolbox.py folder-size ./ --top 20
-    python file-toolbox.py temp-cleaner --dry-run
-    python file-toolbox.py wifi-passwords
-    python file-toolbox.py youtube
-    python file-toolbox.py speed-test
+    python Main.py clean ~/Downloads --dry-run
+    python Main.py clean ~/Downloads
+    python Main.py resize ./pics --max 1600 --quality 80
+    python Main.py dupes ./pics --delete
+    python Main.py download urls.txt --out ./downloads
+    python Main.py big-file-finder ./ --top 10
+    python Main.py big-file-finder ./ --type zip --top 20
+    python Main.py big-file-finder ./ --type all --min-size 10GB
+    python Main.py folder-size ./ --top 20
+    python Main.py temp-cleaner --dry-run
+    python Main.py wifi-passwords
+    python Main.py youtube
+    python Main.py speed-test
 
 Big File Finder starts at 10GB by default and skips Windows system folders. Change it with --min-size, for example --min-size 100MB.
 

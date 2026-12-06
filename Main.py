@@ -284,7 +284,7 @@ def is_system_path(p):
             return True
     return False
 
-def cmd_big_finder(folder, top=10, file_type=None, min_size='10GB'):
+def cmd_big_finder(folder, top=10, file_type=None, min_size='2.5GB'):
     folder_p = Path(folder).expanduser().resolve()
     if not folder_p.is_dir():
         print('folder not found: ' + str(folder_p))
@@ -601,7 +601,7 @@ def cmd_speed_test():
 def cmd_youtube_downloader(url=None, out=None):
     try:
         import tkinter as tk
-        from tkinter import filedialog
+        from tkinter import filedialog, ttk
         has_gui = True
     except Exception:
         has_gui = False
@@ -622,20 +622,33 @@ def cmd_youtube_downloader(url=None, out=None):
         return
     win = tk.Tk()
     win.title('YouTube Downloader')
-    win.geometry('420x180')
+    win.geometry('560x400')
+    win.minsize(520, 360)
+    win.configure(bg='gray12')
     box = {'url': url, 'out': out}
-    lab = tk.Label(win, text='Paste youtube link:')
-    lab.pack(pady=(12, 2))
-    ent = tk.Entry(win, width=52)
-    ent.pack()
+    head = tk.Label(win, text='YouTube Downloader', font=('Arial', 16, 'bold'), bg='gray12', fg='white')
+    head.pack(pady=(18, 2))
+    sub = tk.Label(win, text='Paste a link below and hit Download', font=('Arial', 10), bg='gray12', fg='gray70')
+    sub.pack(pady=(0, 10))
+    ent = tk.Entry(win, width=56, font=('Arial', 11), bg='gray25', fg='white', insertbackground='white', relief='flat')
+    ent.pack(padx=20, ipady=6)
     if url:
         ent.insert(0, url)
-    out_lab = tk.Label(win, text='Save to: ' + box['out'])
-    out_lab.pack(pady=(6, 2))
-    stat = tk.Label(win, text=' ')
-    stat.pack(pady=(4, 2))
+    ent.focus_set()
+    out_lab = tk.Label(win, text='Save to: ' + box['out'], font=('Arial', 9), bg='gray12', fg='gray70')
+    out_lab.pack(pady=(10, 2))
+    btns = tk.Frame(win, bg='gray12')
+    btns.pack(pady=(6, 4))
+    try:
+        st = ttk.Style()
+        st.theme_use('clam')
+        st.configure('TProgressbar', background='green', troughcolor='gray20', bordercolor='gray12', lightcolor='green', darkcolor='green')
+    except Exception:
+        pass
+    bar = ttk.Progressbar(win, mode='indeterminate', length=440)
+    stat = tk.Label(win, text=' ', font=('Arial', 10), wraplength=500, bg='gray12', fg='gray80')
+    stat.pack(pady=(4, 8))
     def pick():
-        import threading
         d = filedialog.askdirectory(initialdir=box['out'])
         if d:
             box['out'] = d
@@ -644,24 +657,30 @@ def cmd_youtube_downloader(url=None, out=None):
         import threading
         link = ent.get().strip()
         if not link:
-            stat.config(text='paste a link first')
+            stat.config(text='paste a link first', fg='red')
             return
-        stat.config(text='downloading...')
+        stat.config(text='downloading...', fg='cyan')
+        bar.pack(pady=(2, 6))
+        bar.start(12)
         jr = threading.Thread(target=run_dl, args=(link,), daemon=True)
         jr.start()
     def run_dl(link):
         try:
             ok = download_youtube(link, box['out'])
+            bar.stop()
+            bar.pack_forget()
             if ok:
-                stat.config(text='done')
+                stat.config(text='done - saved to ' + box['out'], fg='green')
             else:
-                stat.config(text='failed - need a real video link')
+                stat.config(text='failed - need a real video link (pip install yt-dlp first?)', fg='red')
         except Exception as e:
-            stat.config(text='failed: ' + str(e)[:80])
-    b1 = tk.Button(win, text='Choose folder', command=pick)
-    b1.pack()
-    b2 = tk.Button(win, text='Download', command=go)
-    b2.pack(pady=(4, 0))
+            bar.stop()
+            bar.pack_forget()
+            stat.config(text='failed: ' + str(e)[:100], fg='red')
+    b1 = tk.Button(btns, text='Choose folder', command=pick, width=16, pady=4, bg='gray30', fg='white', activebackground='gray40', relief='flat')
+    b1.pack(side='left', padx=6)
+    b2 = tk.Button(btns, text='Download', command=go, width=16, pady=4, bg='green', fg='white', activebackground='dark green', relief='flat')
+    b2.pack(side='left', padx=6)
     win.mainloop()
 def download_youtube(url, out):
     try:
@@ -682,7 +701,7 @@ def download_youtube(url, out):
     except Exception as e:
         print('failed: ' + str(e)[:200])
         return False
-def cmd_big_finder_many(folders, top=10, file_type=None, min_size='10GB'):
+def cmd_big_finder_many(folders, top=10, file_type=None, min_size='2.5GB'):
     ext = norm_ext(file_type)
     if min_size:
         min_bytes = parse_size(min_size)
@@ -811,8 +830,10 @@ def all_roots():
     return roots
 def menu():
     while True:
-        print(col('MultiTool', 36))
-        print(col('Pick one:', 33))
+        print(col('-------------------------', 35))
+        print(col('--------', 35) + col('MultiTool', 95) + col('--------', 35))
+        print(col('-------------------------', 35))
+        print(col('Pick one:', 32))
         print('  ' + col('0', 32) + '. Exit')
         print('  ' + col('1', 32) + '. Downloads Cleaner - organize a messy folder')
         print('  ' + col('2', 32) + '. Image Resizer - shrink images')
@@ -850,7 +871,7 @@ def menu():
         elif choice == '5':
             folder = pick_folder(True)
             ftype = ask('file type [.zip, .mp4, or all]: ').strip() or 'all'
-            msize = ask('min size [10GB]: ').strip() or '10GB'
+            msize = ask('min size [2.5GB]: ').strip() or '2.5GB'
             if folder is None:
                 cmd_big_finder_many(all_roots(), file_type=ftype, min_size=msize)
             else:
@@ -900,7 +921,7 @@ def main():
         e.add_argument('folder', nargs='?', default='.')
         e.add_argument('--top', type=int, default=10)
         e.add_argument('--type', dest='file_type', default=None, help='filter: zip, .mp4, or all (default: all)')
-        e.add_argument('--min-size', default='10GB', help='only show bigger than this, e.g. 10GB (default: 10GB)')
+        e.add_argument('--min-size', default='2.5GB', help='only show bigger than this, e.g. 2.5GB (default: 2.5GB)')
         f = sub.add_parser('folder-size', aliases=['folder-size-list'], help='Folder Size List - show folders sorted by size')
         f.add_argument('folder', nargs='?', default='.')
         f.add_argument('--top', type=int, default=20)
@@ -938,3 +959,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+    

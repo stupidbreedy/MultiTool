@@ -1,4 +1,4 @@
-# MultiTool
+# MultiTool 1.0.2
 
 MultiTool is a simple Python script that puts 10 useful file tools in one place.
 

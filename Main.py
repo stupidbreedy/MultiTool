@@ -106,6 +106,58 @@ def cmd_resize(folder, out=None, max_size=1600, quality=80):
         except Exception as e:
             print('skip ' + f.name + ': ' + str(e))
     print('done. ' + str(len(files)) + ' file(s) processed.')
+def cmd_image_convert(folder, filename, target):
+    try:
+        from PIL import Image
+    except ImportError:
+        print('Pillow not installed. Run: pip install -r requirements.txt')
+        return
+    target = target.strip().lower()
+    if target.startswith('.'):
+        target = target[1:]
+    if target == 'jpeg':
+        target = 'jpg'
+    if target not in ('png', 'jpg', 'webp', 'bmp', 'gif'):
+        print('bad format. use png, jpg, webp, bmp or gif.')
+        return
+    src = Path(folder).expanduser().resolve() / filename.strip()
+    if not src.is_file():
+        print('file not found: ' + str(src))
+        return
+    dest = src.with_suffix('.' + target)
+    try:
+        with Image.open(src) as im:
+            if target == 'jpg' and im.mode in ('RGBA', 'P', 'LA'):
+                im = im.convert('RGB')
+            if target == 'jpg':
+                im.save(dest, 'JPEG', quality=90, optimize=True)
+            else:
+                im.save(dest)
+        print('converted: ' + src.name + ' -> ' + dest.name)
+    except Exception as e:
+        print('failed: ' + str(e))
+def image_menu():
+    while True:
+        print(col('Image Section', 35))
+        print('  ' + col('1', 32) + '. Image Resizer - shrink images')
+        print('  ' + col('2', 32) + '. Image Converter - change image format')
+        print('  ' + col('0', 32) + '. Back')
+        ch = ask(col('choice [0-2]: ', 32)).strip()
+        if ch == '0':
+            return
+        if ch == '1':
+            folder = pick_folder()
+            cmd_resize(folder)
+        elif ch == '2':
+            folder = pick_folder()
+            fname = ask('file name [photo.png]: ').strip()
+            if not fname:
+                print('no file.')
+                continue
+            fmt = ask('convert to [png, jpg, webp, bmp, gif]: ').strip() or 'png'
+            cmd_image_convert(folder, fname, fmt)
+        else:
+            print('invalid choice.')
 
 def file_hash(path):
     h = hashlib.md5()
@@ -169,74 +221,6 @@ def cmd_dupes(folder, delete=False):
         else:
             print('cancelled.')
 
-def cmd_download(listfile, out='./downloads'):
-    out_p = Path(out).expanduser().resolve()
-    out_p.mkdir(parents=True, exist_ok=True)
-    list_p = Path(listfile).expanduser().resolve()
-    if not list_p.is_file():
-        print('list file not found: ' + str(list_p))
-        print('make a urls.txt with one URL per line.')
-        return
-    urls = []
-    for line in list_p.read_text().splitlines():
-        s = line.strip()
-        if s and not s.startswith(chr(35)):
-            urls.append(fix_url(s))
-    cmd_download_urls(urls, out)
-def fix_url(s):
-    s = s.strip()
-    low = s.lower()
-    if low.startswith('https://'):
-        s = s[8:]
-    elif low.startswith('http://'):
-        s = s[7:]
-    s = s.lstrip('/ ')
-    return 'https://' + s
-def cmd_download_urls(urls, out='./downloads'):
-    out_p = Path(out).expanduser().resolve()
-    out_p.mkdir(parents=True, exist_ok=True)
-    if not urls:
-        print('no urls.')
-        return
-    print(str(len(urls)) + ' url(s) to download -> ' + str(out_p))
-    i = 1
-    for url in urls:
-        name = url.split('/')[-1].split('?')[0]
-        if not name or '.' not in name:
-            name = 'file_' + str(i) + '.html'
-        dest = unique_dest(out_p / name)
-        print('[' + str(i) + '/' + str(len(urls)) + '] ' + url)
-        ok = download_one(url, dest)
-        if ok:
-            print('  saved -> ' + dest.name)
-        i += 1
-def download_one(url, dest):
-    agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
-    for attempt in [1, 2]:
-        try:
-            ctx = ssl.create_default_context()
-            try:
-                ctx.options |= ssl.OP_NO_TICKET
-            except Exception:
-                pass
-            req = urllib.request.Request(url, headers={'User-Agent': agent})
-            with urllib.request.urlopen(req, context=ctx, timeout=30) as r:
-                with open(dest, 'wb') as f:
-                    shutil.copyfileobj(r, f)
-            return True
-        except Exception as e:
-            msg = str(e)
-            if 'INVALID_SESSION_ID' in msg and attempt == 1:
-                continue
-            print('  failed: ' + msg)
-            try:
-                if dest.exists():
-                    dest.unlink()
-            except Exception:
-                pass
-            return False
-    return False
-
 def fmt_size(n):
     if n >= 1024 ** 3:
         return str(round(n / 1024 ** 3, 2)) + ' GB'
@@ -246,37 +230,6 @@ def fmt_size(n):
         return str(round(n / 1024, 1)) + ' KB'
     return str(n) + ' B'
 
-def parse_size(s):
-    if s is None:
-        return 0
-    s = s.strip().upper().replace(' ', '')
-    mult = 1
-    if s.endswith('GB'):
-        mult = 1024 ** 3
-        s = s[:-2]
-    elif s.endswith('MB'):
-        mult = 1024 ** 2
-        s = s[:-2]
-    elif s.endswith('KB'):
-        mult = 1024
-        s = s[:-2]
-    elif s.endswith('B'):
-        mult = 1
-        s = s[:-1]
-    try:
-        return int(float(s) * mult)
-    except ValueError:
-        return 0
-
-def norm_ext(t):
-    if t is None:
-        return None
-    t = t.strip().lower()
-    if t in ('all', '*', 'any', 'any types'):
-        return None
-    if t.startswith('.'):
-        return t
-    return '.' + t
 def is_system_path(p):
     s = str(p).lower().replace('/', '\\')
     for bad in ['\\windows', '\\program files', '\\programdata', 'system volume information', '$recycle.bin', '\\appdata\\local\\microsoft\\']:
@@ -284,127 +237,6 @@ def is_system_path(p):
             return True
     return False
 
-def cmd_big_finder(folder, top=10, file_type=None, min_size='2.5GB'):
-    folder_p = Path(folder).expanduser().resolve()
-    if not folder_p.is_dir():
-        print('folder not found: ' + str(folder_p))
-        return
-    ext = norm_ext(file_type)
-    if min_size:
-        min_bytes = parse_size(min_size)
-    else:
-        min_bytes = 0
-    if ext:
-        label = ext
-    else:
-        label = 'any type'
-    files = []
-    folder_sizes = {}
-    skipped = 0
-    print('scanning ' + str(folder_p) + ' ...')
-    for root, dirs, names in os.walk(folder_p):
-        root_p = Path(root)
-        if is_system_path(root_p):
-            dirs[:] = []
-            continue
-        keep = []
-        for d in dirs:
-            if is_system_path(root_p / d):
-                skipped += 1
-            else:
-                keep.append(d)
-        dirs[:] = keep
-        for n in names:
-            fp = root_p / n
-            try:
-                if is_system_path(fp):
-                    skipped += 1
-                    continue
-                if ext and fp.suffix.lower() != ext:
-                    continue
-                s = fp.stat().st_size
-                if s < min_bytes:
-                    continue
-                files.append((s, fp))
-            except OSError:
-                pass
-    files.sort(reverse=True)
-    total = 0
-    for s, fp in files:
-        total += s
-    for root, dirs, names in os.walk(folder_p):
-        root_p = Path(root)
-        t = 0
-        for n in names:
-            try:
-                t += (root_p / n).stat().st_size
-            except OSError:
-                pass
-        folder_sizes[root_p] = t
-    ordered = sorted(folder_sizes.keys(), key=lambda p: len(p.parts), reverse=True)
-    for p in ordered:
-        parent = p.parent
-        if parent in folder_sizes and parent != p:
-            folder_sizes[parent] += folder_sizes[p]
-    top_folders = sorted(folder_sizes.items(), key=lambda kv: kv[1], reverse=True)[:top]
-    print('Big File Finder: ' + str(folder_p))
-    print('safe files only - Windows itself skipped')
-    if min_size:
-        print('filter: ' + label + ', min ' + str(min_size) + ' - ' + str(len(files)) + ' file(s), ' + fmt_size(total) + ' total')
-    else:
-        print('filter: ' + label + ' - ' + str(len(files)) + ' file(s), ' + fmt_size(total) + ' total')
-    print('top ' + str(min(top, len(files))) + ' biggest files:')
-    if not files:
-        print('  (no files over ' + str(min_size) + ')')
-        print('  showing biggest found instead - try a smaller min size like 1GB:')
-        shown = []
-        for root, dirs, names in os.walk(folder_p):
-            root_p = Path(root)
-            if is_system_path(root_p):
-                dirs[:] = []
-                continue
-            keep2 = []
-            for d in dirs:
-                if not is_system_path(root_p / d):
-                    keep2.append(d)
-            dirs[:] = keep2
-            for n in names:
-                fp = root_p / n
-                try:
-                    if is_system_path(fp):
-                        continue
-                    if ext and fp.suffix.lower() != ext:
-                        continue
-                    shown.append((fp.stat().st_size, fp))
-                except OSError:
-                    pass
-        shown.sort(reverse=True)
-        for s, fp in shown[:top]:
-            try:
-                rel = fp.relative_to(folder_p)
-            except ValueError:
-                rel = fp
-            print('  ' + fmt_size(s).rjust(10) + '  ' + str(rel))
-    for s, fp in files[:top]:
-        try:
-            rel = fp.relative_to(folder_p)
-        except ValueError:
-            rel = fp
-        print('  ' + fmt_size(s).rjust(10) + '  ' + str(rel))
-    print('top ' + str(len(top_folders)) + ' biggest folders:')
-    for fp, s in top_folders:
-        try:
-            rel = fp.relative_to(folder_p)
-            if str(rel) == '.':
-                name = '.'
-            else:
-                name = str(rel)
-        except ValueError:
-            name = str(fp)
-        print('  ' + fmt_size(s).rjust(10) + '  ' + name + '/')
-
-def cmd_size(folder, top=10):
-    return cmd_big_finder(folder, top)
 def cmd_folder_list(folder, top=20):
     folder_p = Path(folder).expanduser().resolve()
     if not folder_p.is_dir():
@@ -509,6 +341,218 @@ def cmd_temp_cleaner(dry_run=None):
                 except OSError:
                     pass
     print('deleted ' + str(gone) + ' file(s), freed ' + fmt_size(freed))
+def cmd_startup_cleaner():
+    if os.name != 'nt':
+        print('startup cleaner only works on Windows.')
+        return
+    import winreg
+    entries = []
+    for hive, hive_name in [(winreg.HKEY_CURRENT_USER, 'you'), (winreg.HKEY_LOCAL_MACHINE, 'all users')]:
+        try:
+            k = winreg.OpenKey(hive, r'Software\Microsoft\Windows\CurrentVersion\Run')
+            i = 0
+            while True:
+                try:
+                    n, v, _ = winreg.EnumValue(k, i)
+                    entries.append((n, hive_name, 'registry', v))
+                    i += 1
+                except OSError:
+                    break
+            winreg.CloseKey(k)
+        except OSError:
+            pass
+    home = Path.home()
+    for label, folder in [('you', home / 'AppData' / 'Roaming' / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs' / 'Startup'), ('all users', Path('C:/ProgramData/Microsoft/Windows/Start Menu/Programs/Startup'))]:
+        if folder.exists():
+            for f in folder.iterdir():
+                if f.is_file():
+                    entries.append((f.name, label, 'folder', str(f)))
+    if not entries:
+        print('nothing starts with Windows.')
+        return
+    print('what starts with Windows (' + str(len(entries)) + '):')
+    for i, (n, where, kind, detail) in enumerate(entries, 1):
+        print('  ' + str(i) + '. ' + n + ' (' + where + ')')
+    ans = ask('disable which number? (empty = none): ').strip()
+    if not ans or not ans.isdigit():
+        print('cancelled.')
+        return
+    n = int(ans)
+    if n < 1 or n > len(entries):
+        print('invalid choice.')
+        return
+    name, where, kind, detail = entries[n - 1]
+    try:
+        if kind == 'registry':
+            hive = winreg.HKEY_CURRENT_USER if where == 'you' else winreg.HKEY_LOCAL_MACHINE
+            k = winreg.OpenKey(hive, r'Software\Microsoft\Windows\CurrentVersion\Run', 0, winreg.KEY_SET_VALUE)
+            winreg.DeleteValue(k, name)
+            winreg.CloseKey(k)
+        else:
+            Path(detail).unlink()
+        print('disabled ' + name)
+    except OSError as e:
+        print('failed (try run as admin): ' + str(e))
+def cmd_setup_leftovers(folder=None):
+    if folder is None:
+        folders = all_roots()
+    else:
+        folders = [folder]
+    hits = []
+    for base in folders:
+        base_p = Path(base).expanduser().resolve()
+        if not base_p.is_dir():
+            continue
+        for root, dirs, names in os.walk(base_p):
+            root_p = Path(root)
+            if is_system_path(root_p):
+                dirs[:] = []
+                continue
+            keep = []
+            for d in dirs:
+                if not is_system_path(root_p / d):
+                    keep.append(d)
+            dirs[:] = keep
+            for n in names:
+                low = n.lower()
+                if low.endswith('.msi') or low.startswith(('setup', 'install', 'update', 'patch')):
+                    fp = root_p / n
+                    if is_system_path(fp):
+                        continue
+                    try:
+                        hits.append((fp.stat().st_size, fp))
+                    except OSError:
+                        pass
+    if not hits:
+        print('no installer leftovers found.')
+        return
+    hits.sort(reverse=True)
+    total = 0
+    for s, fp in hits:
+        total += s
+    print('Setup Leftover Finder found ' + str(len(hits)) + ' file(s), ' + fmt_size(total))
+    for s, fp in hits:
+        print('  ' + fmt_size(s).rjust(10) + '  ' + str(fp))
+    ans = ask('delete them? [y/N]: ').strip().lower()
+    if ans != 'y':
+        print('cancelled.')
+        return
+    gone = 0
+    freed = 0
+    for s, fp in hits:
+        try:
+            freed += fp.stat().st_size
+            fp.unlink()
+            gone += 1
+        except OSError:
+            pass
+    print('deleted ' + str(gone) + ' file(s), freed ' + fmt_size(freed))
+def lnk_target(path):
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        return None
+    if len(data) < 76 or data[0:4] != b'\x4c\x00\x00\x00':
+        return None
+    flags = int.from_bytes(data[20:24], 'little')
+    pos = 76
+    if flags & 0x01:
+        if pos + 2 > len(data):
+            return None
+        pos += 2 + int.from_bytes(data[pos:pos + 2], 'little')
+    if flags & 0x02:
+        if pos + 28 > len(data):
+            return None
+        off = int.from_bytes(data[pos + 16:pos + 20], 'little')
+        if off == 0:
+            return None
+        end = data.find(b'\x00', pos + off)
+        if end < 0:
+            return None
+        try:
+            return data[pos + off:end].decode('mbcs')
+        except Exception:
+            return None
+    return None
+def cmd_broken_shortcuts():
+    if os.name != 'nt':
+        print('shortcut finder only works on Windows.')
+        return
+    home = Path.home()
+    spots = [home / 'Desktop', Path('C:/Users/Public/Desktop'), home / 'AppData' / 'Roaming' / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs', Path('C:/ProgramData/Microsoft/Windows/Start Menu/Programs')]
+    links = []
+    for base in spots:
+        if not base.exists():
+            continue
+        for root, _, names in os.walk(base):
+            for n in names:
+                if n.lower().endswith('.lnk'):
+                    links.append(Path(root) / n)
+    broken = []
+    for lnk in links:
+        t = lnk_target(lnk)
+        if t and not Path(t).exists():
+            broken.append((lnk, t))
+    if not broken:
+        print('no broken shortcuts found (' + str(len(links)) + ' checked).')
+        return
+    print('Broken Shortcut Finder found ' + str(len(broken)) + ' broken shortcut(s):')
+    for lnk, t in broken:
+        print('  ' + str(lnk) + ' -> ' + t)
+    ans = ask('delete them? [y/N]: ').strip().lower()
+    if ans != 'y':
+        print('cancelled.')
+        return
+    gone = 0
+    for lnk, t in broken:
+        try:
+            lnk.unlink()
+            gone += 1
+        except OSError:
+            pass
+    print('deleted ' + str(gone) + ' shortcut(s).')
+def cmd_recent_files(folder=None, days=7):
+    import time
+    if folder is None:
+        folders = all_roots()
+    else:
+        folders = [folder]
+    cutoff = time.time() - days * 24 * 60 * 60
+    hits = []
+    for base in folders:
+        base_p = Path(base).expanduser().resolve()
+        if not base_p.is_dir():
+            continue
+        for root, dirs, names in os.walk(base_p):
+            root_p = Path(root)
+            if is_system_path(root_p):
+                dirs[:] = []
+                continue
+            keep = []
+            for d in dirs:
+                if not is_system_path(root_p / d):
+                    keep.append(d)
+            dirs[:] = keep
+            for n in names:
+                fp = root_p / n
+                try:
+                    if is_system_path(fp):
+                        continue
+                    m = fp.stat().st_mtime
+                    if m >= cutoff:
+                        hits.append((m, fp))
+                except OSError:
+                    pass
+    if not hits:
+        print('nothing changed in the last ' + str(days) + ' days.')
+        return
+    hits.sort(reverse=True)
+    print('Recent Files: ' + str(len(hits)) + ' changed in the last ' + str(days) + ' days')
+    for m, fp in hits[:50]:
+        stamp = time.strftime('%Y-%m-%d %H:%M', time.localtime(m))
+        print('  ' + stamp + '  ' + str(fp))
+    if len(hits) > 50:
+        print('  ... and ' + str(len(hits) - 50) + ' more')
 def cmd_wifi_passwords():
     if os.name != 'nt':
         print('wifi passwords only works on Windows.')
@@ -701,62 +745,6 @@ def download_youtube(url, out):
     except Exception as e:
         print('failed: ' + str(e)[:200])
         return False
-def cmd_big_finder_many(folders, top=10, file_type=None, min_size='2.5GB'):
-    ext = norm_ext(file_type)
-    if min_size:
-        min_bytes = parse_size(min_size)
-    else:
-        min_bytes = 0
-    if ext:
-        label = ext
-    else:
-        label = 'any type'
-    print('scanning all folders ...')
-    files = []
-    for folder in folders:
-        folder_p = Path(folder).expanduser().resolve()
-        if not folder_p.is_dir():
-            continue
-        if is_system_path(folder_p):
-            continue
-        for root, dirs, names in os.walk(folder_p):
-            root_p = Path(root)
-            if is_system_path(root_p):
-                dirs[:] = []
-                continue
-            keep = []
-            for d in dirs:
-                if not is_system_path(root_p / d):
-                    keep.append(d)
-            dirs[:] = keep
-            for n in names:
-                fp = root_p / n
-                try:
-                    if is_system_path(fp):
-                        continue
-                    if ext and fp.suffix.lower() != ext:
-                        continue
-                    s = fp.stat().st_size
-                    if s < min_bytes:
-                        continue
-                    files.append((s, fp))
-                except OSError:
-                    pass
-    files.sort(reverse=True)
-    total = 0
-    for s, fp in files:
-        total += s
-    print('Big File Finder: all folders (' + str(len(folders)) + ' locations)')
-    print('safe files only - Windows itself skipped')
-    if min_size:
-        print('filter: ' + label + ', min ' + str(min_size) + ' - ' + str(len(files)) + ' file(s), ' + fmt_size(total) + ' total')
-    else:
-        print('filter: ' + label + ' - ' + str(len(files)) + ' file(s), ' + fmt_size(total) + ' total')
-    print('top ' + str(min(top, len(files))) + ' biggest files:')
-    if not files:
-        print('  (no files over ' + str(min_size) + ' - try a smaller min size like 1GB)')
-    for s, fp in files[:top]:
-        print('  ' + fmt_size(s).rjust(10) + '  ' + str(fp))
 def ask(prompt):
     try:
         s = input(prompt)
@@ -834,18 +822,18 @@ def menu():
         print(col('--------', 35) + col('MultiTool', 95) + col('--------', 35))
         print(col('-------------------------', 35))
         print(col('Pick one:', 32))
-        print('  ' + col('0', 32) + '. Exit')
-        print('  ' + col('1', 32) + '. Downloads Cleaner - organize a messy folder')
-        print('  ' + col('2', 32) + '. Image Resizer - shrink images')
+        print('  ' + col('0', 32) + '. Exit' + ' ' * 41 + col('11', 32) + '. Startup Cleaner - list what starts with Windows')
+        print('  ' + col('1', 32) + '. Downloads Cleaner - organize a messy folder' + ' ' * 2 + col('12', 32) + '. Broken Shortcut Finder - find dead shortcuts')
+        print('  ' + col('2', 32) + '. Image Section - resize and convert images')
         print('  ' + col('3', 32) + '. Duplicate Finder - find duplicates')
-        print('  ' + col('4', 32) + '. Bulk Downloader - download the url you choose')
-        print('  ' + col('5', 32) + '. Big File Finder - safe big files, skips Windows')
+        print('  ' + col('4', 32) + '. Recent Files - changed in the last 7 days')
+        print('  ' + col('5', 32) + '. Setup Leftover Finder - find installer files')
         print('  ' + col('6', 32) + '. Folder Size List - show folders sorted by size')
         print('  ' + col('7', 32) + '. Temp Cleaner - delete temp junk')
         print('  ' + col('8', 32) + '. Wifi Password Show - show saved wifi passwords')
         print('  ' + col('9', 32) + '. YouTube Downloader - paste a link in a window')
         print('  ' + col('10', 32) + '. Internet Speed Test - quick download test')
-        choice = ask(col('choice [0-10]: ', 33)).strip()
+        choice = ask(col('choice [0-12]: ', 33)).strip()
         if choice == '0':
             print('bye')
             return
@@ -854,28 +842,16 @@ def menu():
             dry = ask('dry run first? [Y/n]: ').strip().lower() != 'n'
             cmd_clean(src, dry_run=dry)
         elif choice == '2':
-            folder = pick_folder()
-            cmd_resize(folder)
+            image_menu()
         elif choice == '3':
             folder = pick_folder()
             cmd_dupes(folder, True)
         elif choice == '4':
-            s = ask('https://').strip()
-            if not s:
-                print('no url.')
-                continue
-            full = fix_url(s)
-            print('Where to save?')
-            out = pick_folder()
-            cmd_download_urls([full], out)
+            folder = pick_folder(True)
+            cmd_recent_files(folder)
         elif choice == '5':
             folder = pick_folder(True)
-            ftype = ask('file type [.zip, .mp4, or all]: ').strip() or 'all'
-            msize = ask('min size [2.5GB]: ').strip() or '2.5GB'
-            if folder is None:
-                cmd_big_finder_many(all_roots(), file_type=ftype, min_size=msize)
-            else:
-                cmd_big_finder(folder, file_type=ftype, min_size=msize)
+            cmd_setup_leftovers(folder)
         elif choice == '6':
             folder = pick_folder(True)
             if folder is None:
@@ -891,6 +867,10 @@ def menu():
             cmd_youtube_downloader()
         elif choice == '10':
             cmd_speed_test()
+        elif choice == '11':
+            cmd_startup_cleaner()
+        elif choice == '12':
+            cmd_broken_shortcuts()
         else:
             print('invalid choice.')
 
@@ -900,7 +880,7 @@ def main():
         if len(sys.argv) == 1:
             menu()
             return
-        p = argparse.ArgumentParser(description='file-toolbox: Downloads Cleaner, Image Resizer, Duplicate Finder, Bulk Downloader, Big File Finder, Folder Size List, Temp Cleaner, Wifi Password Show, YouTube Downloader, Speed Test')
+        p = argparse.ArgumentParser(description='file-toolbox: Downloads Cleaner, Image Section, Duplicate Finder, Folder Size List, Temp Cleaner, Wifi Password Show, YouTube Downloader, Speed Test, Startup Cleaner, Setup Leftover Finder, Broken Shortcut Finder, Recent Files')
         sub = p.add_subparsers(dest='cmd', required=True)
         a = sub.add_parser('clean', aliases=['downloads-cleaner'], help='Downloads Cleaner - organize folder by file type')
         a.add_argument('src', help='folder to clean, e.g. ~/Downloads')
@@ -911,17 +891,13 @@ def main():
         b.add_argument('--out', default=None, help='output folder (default: overwrite in place)')
         b.add_argument('--max', type=int, default=1600)
         b.add_argument('--quality', type=int, default=80)
+        b2 = sub.add_parser('image-convert', aliases=['convert-image'], help='Image Converter - change one image format')
+        b2.add_argument('folder')
+        b2.add_argument('filename')
+        b2.add_argument('--to', dest='target', default='png', help='png, jpg, webp, bmp or gif (default: png)')
         c = sub.add_parser('dupes', aliases=['duplicate-finder'], help='Duplicate Finder - find duplicates')
         c.add_argument('folder')
         c.add_argument('--delete', action='store_true', help='ask to delete extras')
-        d = sub.add_parser('download', aliases=['bulk-downloader'], help='Bulk Downloader - download many urls')
-        d.add_argument('listfile', help='text file with one URL per line')
-        d.add_argument('--out', default='./downloads')
-        e = sub.add_parser('big-file-finder', aliases=['size', 'find-big'], help='Big File Finder - search files + folders by type')
-        e.add_argument('folder', nargs='?', default='.')
-        e.add_argument('--top', type=int, default=10)
-        e.add_argument('--type', dest='file_type', default=None, help='filter: zip, .mp4, or all (default: all)')
-        e.add_argument('--min-size', default='2.5GB', help='only show bigger than this, e.g. 2.5GB (default: 2.5GB)')
         f = sub.add_parser('folder-size', aliases=['folder-size-list'], help='Folder Size List - show folders sorted by size')
         f.add_argument('folder', nargs='?', default='.')
         f.add_argument('--top', type=int, default=20)
@@ -932,17 +908,21 @@ def main():
         i.add_argument('url', nargs='?', default=None)
         i.add_argument('--out', default=None)
         j = sub.add_parser('speed-test', aliases=['speedtest'], help='Internet Speed Test - quick download test')
+        k = sub.add_parser('startup-cleaner', aliases=['startup-clean'], help='Startup Cleaner - list what starts with Windows')
+        m = sub.add_parser('setup-leftovers', aliases=['setup-clean'], help='Setup Leftover Finder - find installer files')
+        m.add_argument('folder', nargs='?', default=None)
+        n = sub.add_parser('broken-shortcuts', aliases=['broken-links'], help='Broken Shortcut Finder - find dead shortcuts')
+        o = sub.add_parser('recent-files', aliases=['recent'], help='Recent Files - changed in the last 7 days')
+        o.add_argument('folder', nargs='?', default=None)
         args = p.parse_args()
         if args.cmd == 'clean':
             cmd_clean(args.src, args.dest, args.dry_run)
         elif args.cmd == 'resize':
             cmd_resize(args.folder, args.out, args.max, args.quality)
+        elif args.cmd in ('image-convert', 'convert-image'):
+            cmd_image_convert(args.folder, args.filename, args.target)
         elif args.cmd == 'dupes':
             cmd_dupes(args.folder, args.delete)
-        elif args.cmd == 'download':
-            cmd_download(args.listfile, args.out)
-        elif args.cmd in ('big-file-finder', 'size', 'find-big'):
-            cmd_big_finder(args.folder, args.top, args.file_type, args.min_size)
         elif args.cmd in ('folder-size', 'folder-size-list'):
             cmd_folder_list(args.folder, args.top)
         elif args.cmd in ('temp-cleaner', 'temp-clean'):
@@ -953,10 +933,17 @@ def main():
             cmd_youtube_downloader(args.url, args.out)
         elif args.cmd in ('speed-test', 'speedtest'):
             cmd_speed_test()
+        elif args.cmd in ('startup-cleaner', 'startup-clean'):
+            cmd_startup_cleaner()
+        elif args.cmd in ('setup-leftovers', 'setup-clean'):
+            cmd_setup_leftovers(args.folder)
+        elif args.cmd in ('broken-shortcuts', 'broken-links'):
+            cmd_broken_shortcuts()
+        elif args.cmd in ('recent-files', 'recent'):
+            cmd_recent_files(args.folder)
     except SystemExit:
         print('bye')
         return
 
 if __name__ == '__main__':
     main()
-    
